@@ -176,12 +176,7 @@ pub(crate) fn resolve_exec_token(exec: &ExecConfig, cluster: Option<&Cluster>) -
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
-
-    fn mark_executable(path: &Path) {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
 
     fn write_token_exec_script(dir: &Path, token: &str) -> PathBuf {
         let script = dir.join("token-exec.sh");
@@ -196,14 +191,12 @@ EOF
             ),
         )
         .expect("write script");
-        mark_executable(&script);
         script
     }
 
     fn write_failing_exec_script(dir: &Path) -> PathBuf {
         let script = dir.join("fail-exec.sh");
         std::fs::write(&script, "#!/bin/sh\nexit 1\n").expect("write script");
-        mark_executable(&script);
         script
     }
 
@@ -222,13 +215,22 @@ EOF
         }
     }
 
+    // Scripts are run through `sh` rather than exec'd: on Linux, a child forked by a parallel
+    // test can still hold the script's write descriptor, so exec fails with ETXTBSY.
+    fn script_exec(script: &Path) -> ExecConfig {
+        ExecConfig {
+            args: Some(vec![script.to_string_lossy().into_owned()]),
+            ..test_exec("/bin/sh")
+        }
+    }
+
     #[test]
     fn resolve_exec_token_returns_token_on_success() {
         let tmp = tempfile::tempdir().unwrap();
         let script = write_token_exec_script(tmp.path(), "tok-ok");
         let exec = ExecConfig {
             api_version: Some("client.authentication.k8s.io/v1".into()),
-            ..test_exec(script.to_string_lossy().into_owned())
+            ..script_exec(&script)
         };
         assert_eq!(resolve_exec_token(&exec, None).as_deref(), Some("tok-ok"));
     }
@@ -237,7 +239,7 @@ EOF
     fn resolve_exec_token_returns_none_on_failure() {
         let tmp = tempfile::tempdir().unwrap();
         let script = write_failing_exec_script(tmp.path());
-        let exec = test_exec(script.to_string_lossy().into_owned());
+        let exec = script_exec(&script);
         assert!(resolve_exec_token(&exec, None).is_none());
     }
 
@@ -254,8 +256,7 @@ EOF
 "#,
         )
         .unwrap();
-        mark_executable(&script);
-        let exec = test_exec(script.to_string_lossy().into_owned());
+        let exec = script_exec(&script);
         assert!(resolve_exec_token(&exec, None).is_none());
     }
 
@@ -280,7 +281,7 @@ EOF
         let exec = ExecConfig {
             api_version: Some("client.authentication.k8s.io/v1".into()),
             provide_cluster_info: true,
-            ..test_exec(script.to_string_lossy().into_owned())
+            ..script_exec(&script)
         };
         assert!(resolve_exec_token(&exec, None).is_none());
     }
@@ -301,11 +302,10 @@ EOF
 "#,
         )
         .unwrap();
-        mark_executable(&script);
         let exec = ExecConfig {
             api_version: Some("client.authentication.k8s.io/v1".into()),
             interactive_mode: Some(ExecInteractiveMode::Never),
-            ..test_exec(script.to_string_lossy().into_owned())
+            ..script_exec(&script)
         };
         assert_eq!(resolve_exec_token(&exec, None).as_deref(), Some("tok-env"));
     }
@@ -327,11 +327,10 @@ EOF
 "#,
         )
         .unwrap();
-        mark_executable(&script);
         let exec = ExecConfig {
             api_version: Some("client.authentication.k8s.io/v1".into()),
             provide_cluster_info: true,
-            ..test_exec(script.to_string_lossy().into_owned())
+            ..script_exec(&script)
         };
         let cluster = sample_cluster();
         assert_eq!(
