@@ -14,9 +14,9 @@ const SHUTDOWN_SIGINT: u8 = 1;
 const SHUTDOWN_SIGTERM: u8 = 2;
 
 fn install_crypto_provider() {
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
-        .expect("failed to install rustls ring crypto provider");
+        .expect("failed to install rustls crypto provider");
 }
 
 #[tokio::main(flavor = "multi_thread")]

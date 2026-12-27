@@ -208,7 +208,7 @@ users:
 
     #[tokio::test]
     async fn builds_https_client_without_kubeconfig_ca() {
-        rustls::crypto::ring::default_provider()
+        rustls::crypto::aws_lc_rs::default_provider()
             .install_default()
             .unwrap();
         let f = write_temp(SAMPLE);
