@@ -7,6 +7,10 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
+    # k8s-openapi and kube expose jiff 0.2 types; revisit when they move to jiff 1.
+    ignore:
+      - dependency-name: "jiff"
+        update-types: ["version-update:semver-major"]
     labels:
       - skip-review
 
